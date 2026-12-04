@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import api, { formatDate, getErrorMessage } from '../api'
 import { Empty, ErrorMessage, Loading } from '../components/Status.jsx'
+import Progress from '../components/Progress.jsx'
+import StatusTag from '../components/StatusTag.jsx'
 
 export default function Projects() {
   const location = useLocation()
@@ -74,6 +76,7 @@ export default function Projects() {
               <th scope="col">Inicio</th>
               <th scope="col">Fin</th>
               <th scope="col">Estado</th>
+              <th scope="col" className="col-progress">Avance</th>
               <th scope="col"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
@@ -83,7 +86,8 @@ export default function Projects() {
                 <td data-label="Nombre"><Link to={`/proyectos/${p.id}`} className="row-title">{p.name}</Link></td>
                 <td data-label="Inicio" className="num">{formatDate(p.start_date)}</td>
                 <td data-label="Fin" className="num">{formatDate(p.end_date)}</td>
-                <td data-label="Estado"><span className={`tag tag-${p.status.toLowerCase()}`}>{p.status}</span></td>
+                <td data-label="Estado"><StatusTag status={p.status} /></td>
+                <td data-label="Avance"><Progress value={p.progress} label={`Avance de ${p.name}`} /></td>
                 <td className="actions">
                   <Link to={`/proyectos/${p.id}/editar`} className="btn btn-small">Editar<span className="sr-only"> {p.name}</span></Link>
                 </td>

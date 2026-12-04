@@ -70,8 +70,21 @@ export function getErrorMessage(error) {
 
 export function formatDate(value) {
   if (!value) return ''
+  // Fecha y hora del servidor (UTC): se muestra el día local del navegador
+  if (value.length > 10) return new Date(value + 'Z').toLocaleDateString('es', { day: '2-digit', month: '2-digit', year: 'numeric' })
   const [y, m, d] = value.slice(0, 10).split('-')
   return `${d}/${m}/${y}`
 }
 
 export default api
+
+export const TASK_STATUSES = ['Pendiente', 'En proceso', 'En revisión', 'Finalizada']
+
+// "En revisión" -> "en-revision", para usarlo como clase CSS
+export function slug(text) {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, '-')
+}
+
+export function isOverdue(task) {
+  return task.status !== 'Finalizada' && task.due_date && task.due_date < new Date().toISOString().slice(0, 10)
+}

@@ -24,7 +24,7 @@ export default function Login() {
     setError('')
     try {
       await login(username.trim(), password)
-      navigate('/proyectos')
+      navigate('/panel')
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {

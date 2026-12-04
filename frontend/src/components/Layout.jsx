@@ -17,6 +17,7 @@ export default function Layout() {
         <div className="topbar-inner">
           <span className="app-name">Gestión de proyectos</span>
           <nav aria-label="Principal">
+            <NavLink to="/panel">Panel</NavLink>
             <NavLink to="/proyectos">Proyectos</NavLink>
             <NavLink to="/usuarios">Usuarios</NavLink>
           </nav>
