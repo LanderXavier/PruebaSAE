@@ -34,3 +34,35 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     revoked_at TIMESTAMP,
     created_at TIMESTAMP   NOT NULL DEFAULT NOW()
 );
+
+-- Integrantes de cada proyecto (un usuario aparece una sola vez por proyecto)
+CREATE TABLE IF NOT EXISTS project_members (
+    project_id INTEGER   NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id    INTEGER   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    added_at   TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (project_id, user_id)
+);
+
+-- Tareas de un proyecto. Toda tarea tiene responsable, que debe ser integrante del proyecto (se valida en la API).
+-- created_at y updated_at registran la creación y la última modificación (regla 7).
+CREATE TABLE IF NOT EXISTS tasks (
+    id          SERIAL PRIMARY KEY,
+    project_id  INTEGER      NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title       VARCHAR(150) NOT NULL,
+    description TEXT         NOT NULL DEFAULT '',
+    assignee_id INTEGER      NOT NULL REFERENCES users(id),
+    status      VARCHAR(20)  NOT NULL DEFAULT 'Pendiente'
+                CHECK (status IN ('Pendiente', 'En proceso', 'En revisión', 'Finalizada')),
+    progress    INTEGER      NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 100),
+    due_date    DATE,
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id);
+
+-- Los proyectos creados antes de este módulo quedan con su creador como integrante
+INSERT INTO project_members (project_id, user_id)
+SELECT id, created_by FROM projects WHERE created_by IS NOT NULL
+ON CONFLICT DO NOTHING;

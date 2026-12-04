@@ -8,7 +8,7 @@ from app import models
 from app.auth import hash_password
 from app.config import ADMIN_PASSWORD, ADMIN_USERNAME, CORS_ORIGINS
 from app.database import SessionLocal
-from app.routers import auth, projects, users
+from app.routers import auth, dashboard, projects, tasks, users
 
 
 def create_first_admin():
@@ -44,3 +44,5 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(projects.router)
+app.include_router(tasks.router)
+app.include_router(dashboard.router)

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 Role = Literal["admin", "usuario"]
 ProjectStatus = Literal["Activo", "Finalizado"]
+TaskStatus = Literal["Pendiente", "En proceso", "En revisión", "Finalizada"]
 
 
 class Token(BaseModel):
@@ -72,3 +73,79 @@ class ProjectOut(ProjectBase):
     created_by: int | None
     created_at: datetime
     updated_at: datetime
+    # Promedio del avance de sus tareas (0 si no tiene)
+    progress: int = 0
+    task_count: int = 0
+
+
+class UserBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    full_name: str
+
+
+class MemberAdd(BaseModel):
+    user_id: int
+
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=150)
+    description: str = Field(default="", max_length=2000)
+    assignee_id: int
+    status: TaskStatus = "Pendiente"
+    progress: int = Field(default=0, ge=0, le=100)
+    due_date: date | None = None
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=150)
+    description: str | None = Field(default=None, max_length=2000)
+    assignee_id: int | None = None
+    status: TaskStatus | None = None
+    progress: int | None = Field(default=None, ge=0, le=100)
+    due_date: date | None = None
+
+
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    project_id: int
+    title: str
+    description: str
+    assignee: UserBrief
+    status: str
+    progress: int
+    due_date: date | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+
+
+class MyTaskOut(TaskOut):
+    project: ProjectRef
+
+
+class ProjectProgress(BaseModel):
+    id: int
+    name: str
+    end_date: date
+    progress: int
+    task_count: int
+
+
+class Dashboard(BaseModel):
+    projects_by_status: dict[str, int]
+    tasks_by_status: dict[str, int]
+    overdue_tasks: int
+    overall_progress: int
+    active_projects: list[ProjectProgress]
+    my_tasks: list[MyTaskOut]
