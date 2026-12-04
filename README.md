@@ -2,15 +2,84 @@
 
 Prueba técnica: FastAPI + React + PostgreSQL.
 
-**Estado del avance:** autenticación (login con JWT de corta duración y refresh token en cookie `httpOnly`), usuarios (registrar, editar, consultar) y proyectos (crear, modificar, consultar, listar con búsqueda y filtro por estado). Integrantes, tareas, seguimiento y dashboard vienen en la siguiente entrega.
+**Incluye:** autenticación (JWT de corta duración y refresh token en cookie `httpOnly`), usuarios, proyectos, integrantes por proyecto, tareas con responsable, estado y porcentaje de avance, la regla que impide finalizar un proyecto con tareas abiertas y un panel con indicadores y gráficos de avance. Toda la app corre con Docker.
 
-## Requisitos
+## Cumplimiento del enunciado
+
+| Requisito | Dónde está |
+|---|---|
+| Autenticación con usuario y contraseña (JWT) | `routers/auth.py`, pantalla de login |
+| Usuarios: registrar, editar, consultar | `routers/users.py`, Usuarios |
+| Proyectos: crear, modificar, consultar, listar | `routers/projects.py`, Proyectos (búsqueda y filtro por estado) |
+| Integrantes: agregar y consultar | `/api/projects/{id}/members`, sección Integrantes del proyecto |
+| Tareas: crear, asignar responsable, actualizar | `routers/tasks.py`, Nueva tarea / Editar tarea |
+| Seguimiento: estados y porcentaje de avance | Campos Estado y Avance (%) de la tarea |
+| Reglas 1–7 | Ver "Reglas de negocio" más abajo |
+| Dashboard con indicadores y gráficos | Panel (`/api/dashboard`) |
+| Swagger/OpenAPI | http://localhost:8000/docs |
+| Script SQL | `backend/sql/schema.sql` (users, projects, project_members, tasks, refresh_tokens) |
+| `.env.example` sin credenciales reales | `.env.example`, `backend/.env.example`, `frontend/.env.example` |
+| Pruebas de flujos y reglas | `backend/tests/test_api.py` (17 pruebas) |
+| Capturas de pantalla | `docs/capturas/` (ver "Evidencias") |
+
+### Guion para las pruebas funcionales
+
+1. **Crear un proyecto y agregar al menos dos integrantes:** Proyectos → Crear proyecto. Quien lo crea queda como integrante; en el detalle, "Agregar integrante" suma a otro usuario activo.
+2. **Crear tareas y asignarlas a responsables:** en el detalle del proyecto, Nueva tarea. El responsable se elige entre los integrantes y es obligatorio.
+3. **Cambiar estado y porcentaje de avance:** Editar en la fila de la tarea → Estado y Avance (%). Al pasar a "Finalizada" queda en 100 %. La pantalla muestra cuándo se creó y se modificó.
+4. **Filtros en el listado de tareas:** en el detalle, buscar por título, filtrar por responsable y por estado (botones con el conteo de cada estado).
+5. **Intentar finalizar un proyecto con tareas sin completar:** Editar proyecto → Estado "Finalizado" → Guardar. La API responde 409 y la pantalla muestra "No se puede finalizar: el proyecto tiene N tarea(s) sin completar".
+
+## Evidencias
+
+| | |
+|---|---|
+| ![Login](docs/capturas/01-login.jpg) Login | ![Panel](docs/capturas/02-panel.jpg) Panel con indicadores y gráficos |
+| ![Proyectos](docs/capturas/03-proyectos.jpg) Listado de proyectos con avance | ![Detalle](docs/capturas/04-detalle-proyecto-tareas.jpg) Detalle: tareas e integrantes |
+| ![Filtros](docs/capturas/05-filtros-tareas.jpg) Tareas filtradas por responsable y estado | ![Editar tarea](docs/capturas/06-editar-tarea.jpg) Editar tarea: estado, avance y fechas |
+| ![Regla 6](docs/capturas/07-regla6-no-finaliza.jpg) Regla 6: no se puede finalizar | ![Móvil](docs/capturas/08-movil-panel.jpg) Vista en móvil |
+| ![Swagger](docs/capturas/09-swagger.jpg) Swagger | |
+
+## Arranque con Docker (recomendado)
+
+Solo necesitas Docker con Docker Compose.
+
+```bash
+cd ~/Lander/Cosillas/teorico
+cp .env.example .env              # y cambia JWT_SECRET y ADMIN_PASSWORD
+docker compose up --build -d
+```
+
+Abre http://localhost:8080 e ingresa con `ADMIN_USERNAME` y `ADMIN_PASSWORD` del `.env`.
+
+| Contenedor | Qué hace | Puerto en tu máquina |
+|---|---|---|
+| `frontend` | Nginx sirve la app de React ya compilada y reenvía `/api` al backend | **8080** (`APP_PORT`) |
+| `backend` | FastAPI con uvicorn | **8000** (Swagger en http://localhost:8000/docs) |
+| `db` | PostgreSQL 16; crea las tablas la primera vez con `backend/sql/schema.sql` | **5432** |
+
+Todo corre en local: el navegador solo habla con `localhost:8080` y Nginx pasa las llamadas `/api` al contenedor del backend por la red interna de Docker. No hace falta configurar DNS, dominios ni CORS.
+
+```bash
+docker compose logs -f backend    # ver lo que pasa en la API
+docker compose stop               # apagar (conserva los datos)
+docker compose down -v            # apagar y BORRAR la base de datos
+```
+
+> **Si ya tenías la base de una entrega anterior**, el volumen conserva las tablas viejas y el script de esquema no vuelve a correr solo. Aplícalo una vez (solo crea lo que falta y agrega a cada creador como integrante de sus proyectos):
+> `docker compose exec -T db psql -U sae -d gestion_proyectos -f - < backend/sql/schema.sql`
+
+`docker compose up` se niega a arrancar si faltan `JWT_SECRET` o `ADMIN_PASSWORD` en el `.env`, para no levantar la app con una clave por defecto.
+
+## Arranque para desarrollo (sin Docker para backend y frontend)
+
+Útil para editar código con recarga automática.
+
+### Requisitos
 
 - Python 3.11 o superior
 - Node.js 20 o superior
-- Docker (para PostgreSQL). Si ya tienes PostgreSQL instalado puedes usarlo en lugar de Docker.
-
-## Cómo correr la app
+- Docker solo para PostgreSQL (`docker compose up -d db`). Si ya tienes PostgreSQL instalado puedes usarlo.
 
 Abre tres terminales en la carpeta del proyecto (`~/Lander/Cosillas/teorico`) y ejecuta una sección en cada una.
 
@@ -35,7 +104,7 @@ Si cambias un puerto, cambia también el lugar que lo referencia (columna "Dónd
 
 ```bash
 cd ~/Lander/Cosillas/teorico
-docker compose up -d
+docker compose up -d db
 ```
 
 - PostgreSQL queda en el puerto **5432**, base `gestion_proyectos`, usuario `sae`.
@@ -110,7 +179,7 @@ docker compose stop              # conserva los datos
 
 ```bash
 # Terminal 1 - base de datos
-cd ~/Lander/Cosillas/teorico && docker compose up -d
+cd ~/Lander/Cosillas/teorico && docker compose up -d db
 
 # Terminal 2 - backend
 cd ~/Lander/Cosillas/teorico/backend && source .venv/bin/activate && uvicorn app.main:app --reload
@@ -127,9 +196,13 @@ source .venv/bin/activate
 pytest
 ```
 
+Con Docker: `docker compose exec backend pytest -p no:cacheprovider`
+
 Las pruebas usan SQLite en memoria, así que no necesitan que PostgreSQL esté corriendo.
 
 ## Variables de entorno
+
+Con Docker se usa el `.env` de la raíz (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `APP_PORT`); `docker-compose.yml` arma con ellas las variables del backend. En desarrollo se usa `backend/.env`:
 
 | Archivo | Variable | Para qué sirve |
 |---|---|---|
@@ -150,24 +223,30 @@ backend/
     main.py          arranque de la app y admin inicial
     config.py        lectura de variables de entorno
     database.py      conexión con SQLAlchemy
-    models.py        tablas (users, projects)
+    models.py        tablas (users, projects, project_members, tasks, refresh_tokens)
     schemas.py       validaciones con Pydantic
+    services.py      reglas de negocio (regla 6, responsable integrante, avance)
     auth.py          contraseñas (bcrypt), JWT, refresh tokens y permisos
-    routers/         endpoints por módulo
+    routers/         endpoints por módulo (auth, users, projects, tasks, dashboard)
   sql/schema.sql     script de la base de datos
   tests/             pruebas con pytest
+  Dockerfile
 frontend/
   src/
     api.js           cliente Axios: token en memoria y renovación automática
     auth.jsx         sesión del usuario
-    components/      layout y estados (cargando, error, vacío)
-    pages/           login, usuarios y proyectos
+    components/      layout, estados, barra de avance y etiqueta de estado
+    pages/           login, panel, usuarios, proyectos y tareas
+  nginx.conf         sirve la app y reenvía /api al backend (Docker)
+  Dockerfile
+docker-compose.yml   db + backend + frontend
+.env.example         variables para Docker
 ```
 
 ## Roles
 
 - **admin**: registra usuarios y puede editar a cualquiera (incluido rol y estado).
-- **usuario**: consulta usuarios, edita solo su propia cuenta y gestiona proyectos.
+- **usuario**: consulta usuarios, edita solo su propia cuenta y gestiona proyectos, integrantes y tareas.
 
 ## Endpoints principales
 
@@ -184,7 +263,17 @@ frontend/
 | GET | /api/projects?q=&status_filter= | Listar proyectos con búsqueda y filtro |
 | GET | /api/projects/{id} | Consultar un proyecto |
 | POST | /api/projects | Crear proyecto |
-| PUT | /api/projects/{id} | Modificar proyecto |
+| PUT | /api/projects/{id} | Modificar proyecto (409 si se intenta finalizar con tareas abiertas) |
+| DELETE | /api/projects/{id} | Borrar proyecto con sus tareas |
+| GET | /api/projects/{id}/members | Integrantes del proyecto |
+| POST | /api/projects/{id}/members | Agregar integrante `{ "user_id": 3 }` |
+| DELETE | /api/projects/{id}/members/{user_id} | Quitar integrante (409 si tiene tareas abiertas) |
+| GET | /api/projects/{id}/tasks?q=&status_filter=&assignee_id= | Tareas del proyecto con búsqueda y filtros |
+| POST | /api/projects/{id}/tasks | Crear tarea |
+| GET | /api/tasks/{id} | Consultar tarea |
+| PUT | /api/tasks/{id} | Editar tarea (estado, avance, responsable…) |
+| DELETE | /api/tasks/{id} | Borrar tarea |
+| GET | /api/dashboard | Indicadores del panel y tareas abiertas del usuario |
 
 ## Modelo de datos
 
@@ -211,7 +300,40 @@ revoked_at    TIMESTAMP NULL        (con fecha = ya no sirve)
 created_at    TIMESTAMP
 ```
 
-Las tablas `project_members` y `tasks` se agregan en la siguiente entrega junto con sus módulos.
+```
+project_members                     tasks
+-----------------------------       -----------------------------
+project_id  FK -> projects  ┐ PK    id           SERIAL PK
+user_id     FK -> users     ┘       project_id   FK -> projects (CASCADE)
+added_at    TIMESTAMP               title        VARCHAR(150)
+                                    description  TEXT
+                                    assignee_id  FK -> users  (obligatorio)
+                                    status       Pendiente | En proceso | En revisión | Finalizada
+                                    progress     INTEGER 0..100
+                                    due_date     DATE NULL
+                                    created_at, updated_at
+```
+
+## Reglas de negocio
+
+| Regla | Dónde se aplica | Respuesta |
+|---|---|---|
+| Proyecto con nombre, descripción, fecha de inicio y de fin; fin no anterior a inicio (regla 1) | `ProjectCreate` (Pydantic), formulario y `CHECK` en la base | 422 |
+| Un proyecto tiene varios integrantes (regla 2) | tabla `project_members` con clave `(project_id, user_id)` | 409 si se repite |
+| Toda tarea pertenece a un proyecto (regla 3) | `tasks.project_id NOT NULL`, la ruta crea la tarea dentro del proyecto | 404 si no existe |
+| Toda tarea tiene responsable (regla 3) | `TaskCreate` (Pydantic) y `NOT NULL` en la base | 422 |
+| Estados de tarea: Pendiente, En proceso, En revisión, Finalizada (regla 4) | `TaskStatus` (Pydantic) y `CHECK` en la base | 422 |
+| Avance entre 0 y 100 (regla 5) | `Field(ge=0, le=100)`, formulario y `CHECK` en la base | 422 |
+| Fechas de creación y modificación de tareas (regla 7) | `created_at` y `updated_at` (se actualiza en cada cambio); se muestran al editar | — |
+| Un proyecto no se finaliza si tiene tareas Pendientes, En proceso o En revisión (regla 6) | `services.check_can_finish` | 409 con cuántas faltan |
+| Un proyecto finalizado no admite tareas nuevas ni reabrir las suyas | `services.validate_task` | 409 |
+| El responsable de una tarea debe ser integrante del proyecto | `services.validate_task` | 422 |
+| La fecha límite de una tarea está dentro de las fechas del proyecto | `services.validate_task` y el formulario | 422 |
+| Una tarea finalizada queda al 100 % | `services.normalize_progress` y el formulario | — |
+| No se quita a un integrante con tareas abiertas | `services.check_member_can_leave` | 409 |
+| Quien crea un proyecto queda como su primer integrante | `create_project` | — |
+
+**Avance de un proyecto:** promedio del porcentaje de sus tareas (0 si no tiene). El panel muestra además el promedio de todas las tareas, cuántas están vencidas (fecha límite pasada y sin completar) y la distribución por estado.
 
 ## Justificación de tecnologías
 
@@ -231,13 +353,15 @@ Las tablas `project_members` y `tasks` se agregan en la siguiente entrega junto 
 | **Axios** | La prueba permitía Axios o Fetch. Elegí Axios porque con interceptores agrego el token en todas las peticiones en un solo lugar y, cuando llega un 401, renuevo el token y repito la petición sin que el usuario lo note. |
 | **CSS propio** | Sin librerías de componentes para mantener el proyecto liviano y poder explicar cada estilo. |
 | **pytest + TestClient** | Pruebas de la API sin levantar servidor, sobre SQLite en memoria para que corran rápido y sin depender de Docker. |
-| **Docker Compose** | Una sola línea levanta PostgreSQL con la misma versión para cualquiera que revise el proyecto. |
+| **Docker Compose** | Una sola línea levanta la base, la API y el frontend con las mismas versiones para cualquiera que revise el proyecto. |
+| **Nginx** | Sirve el build de React (con caché larga para los archivos con hash) y reenvía `/api` al backend dentro de la red de Docker. |
 
 ## Decisiones de arquitectura
 
 - **Separación por responsabilidades:** `models` (tablas), `schemas` (validación de entrada y salida), `routers` (endpoints por módulo), `auth` (seguridad) y `config` (variables de entorno). Cada archivo tiene una sola tarea.
 - **Sesión con dos tokens:** el token de acceso no consulta la base de datos para validarse (es un JWT firmado); solo el refresh, que ocurre cada 15 minutos, consulta la tabla `refresh_tokens`.
-- **Sin capa de servicios todavía:** con los módulos actuales la lógica es corta y vive en los routers. Cuando lleguen tareas y la regla de finalizar proyectos, esa lógica de negocio se moverá a funciones aparte para poder probarla sola.
+- **Reglas de negocio en `services.py`:** los routers solo reciben datos y responden; las reglas (regla 6, responsable integrante, avance) viven en funciones aparte para leerlas y probarlas en un solo lugar.
+- **Docker con Nginx delante:** el frontend se compila una vez y Nginx lo sirve junto con la API bajo el mismo origen, así la cookie del refresh token funciona sin CORS y sin configurar nada más.
 - **Script SQL como fuente de la estructura:** `schema.sql` se ejecuta al crear el contenedor. Es fácil de revisar y cumple el entregable de "script SQL".
 - **Administrador inicial automático:** al arrancar, si no hay usuarios, se crea uno con los datos del `.env`. Así no hay contraseñas escritas en el código ni en el SQL.
 - **Frontend por páginas:** una carpeta `pages` con una pantalla por archivo y `components` solo para lo que se repite (layout y estados de carga, error y vacío).
@@ -307,7 +431,9 @@ En el frontend, `getErrorMessage` convierte cualquier respuesta de error de Fast
 - **Tipografía:** Public Sans, creada para interfaces de servicios públicos y muy legible en tablas y formularios. Se incluye en el proyecto (no depende de Google Fonts).
 - **Responsive:** en pantallas pequeñas las tablas se convierten en tarjetas con la etiqueta de cada dato, y el menú baja a una segunda fila.
 - **Accesibilidad:** todos los campos tienen etiqueta visible, el foco del teclado se ve, los botones miden al menos 44 px de alto, los colores cumplen contraste WCAG AA y hay un enlace "Saltar al contenido".
-- **Confirmaciones:** después de crear o editar se muestra un mensaje ("Proyecto creado.", "Usuario actualizado.").
+- **Confirmaciones:** después de crear o editar se muestra un mensaje ("Proyecto creado.", "Tarea actualizada.").
+- **Estados con color fijo:** cada estado de tarea tiene el mismo color en su etiqueta, en la barra del panel y en la leyenda (gris pendiente, azul en proceso, ocre en revisión, verde finalizada). Las tareas vencidas se marcan en rojo.
+- **Panel:** indicadores en una sola franja, avance de cada proyecto activo, tareas por estado y "Mis tareas pendientes" ordenadas por fecha límite. Los gráficos son barras hechas con CSS, sin librerías.
 
 ## Pruebas incluidas
 
@@ -325,10 +451,8 @@ En el frontend, `getErrorMessage` convierte cualquier respuesta de error de Fast
 | `test_deactivated_user_loses_session` | Al desactivar un usuario se revocan sus refresh tokens |
 | `test_cors_allows_frontend_only` | CORS permite el frontend configurado y rechaza otros orígenes |
 | `test_project_crud_and_date_rule` | Fechas inválidas (422) al crear y al editar, edición, búsqueda y 404 |
-
-## Pendiente para la siguiente entrega
-
-- Módulo de integrantes (`project_members`) y de tareas (`tasks`) con responsable, estados y porcentaje de avance.
-- Regla 6: no permitir finalizar un proyecto con tareas pendientes, en proceso o en revisión (ya está marcada con un `TODO` en `routers/projects.py`).
-- Dashboard con indicadores y gráficos de avance.
-- Capturas de pantalla como evidencia.
+| `test_members` | El creador queda como integrante, duplicado (409) y no se quita a alguien con tareas abiertas |
+| `test_task_rules` | Responsable fuera del proyecto y fecha fuera de rango (422), sin responsable (422), avance del proyecto, finalizada = 100 %, fechas de creación y modificación |
+| `test_task_filters` | Filtros del listado de tareas por estado, responsable y título |
+| `test_cannot_finish_project_with_open_tasks` | Regla 6 con cada estado abierto; un proyecto finalizado no acepta tareas abiertas |
+| `test_dashboard` | Conteos, avance general, avance por proyecto y "mis tareas" |
