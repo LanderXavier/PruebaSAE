@@ -40,6 +40,9 @@ class UserOut(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    # Carga de trabajo: solo se envía cuando consulta un administrador
+    project_count: int | None = None
+    open_task_count: int | None = None
 
 
 class ProjectBase(BaseModel):
@@ -76,6 +79,10 @@ class ProjectOut(ProjectBase):
     # Promedio del avance de sus tareas (0 si no tiene)
     progress: int = 0
     task_count: int = 0
+    open_task_count: int = 0
+    member_count: int = 0
+    # Si quien consulta puede modificarlo (admin o integrante); la UI oculta lo que no puede usar
+    can_edit: bool = False
 
 
 class UserBrief(BaseModel):
@@ -137,12 +144,15 @@ class MyTaskOut(TaskOut):
 class ProjectProgress(BaseModel):
     id: int
     name: str
+    start_date: date
     end_date: date
     progress: int
     task_count: int
 
 
 class Dashboard(BaseModel):
+    # general: todo el sistema (admin); personal: proyectos donde es integrante y tareas asignadas a él
+    scope: Literal["general", "personal"]
     projects_by_status: dict[str, int]
     tasks_by_status: dict[str, int]
     overdue_tasks: int

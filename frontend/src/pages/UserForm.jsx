@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage } from '../api'
 import { useAuth } from '../auth.jsx'
+import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const emptyForm = { username: '', full_name: '', email: '', password: '', role: 'usuario', is_active: true }
@@ -26,6 +27,7 @@ export default function UserForm() {
   const { user: me } = useAuth()
   const isAdmin = me.role === 'admin'
   const navigate = useNavigate()
+  const drawer = useDrawer()
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
@@ -62,11 +64,13 @@ export default function UserForm() {
           data.is_active = form.is_active
         }
         await api.put(`/users/${id}`, data)
-        navigate('/usuarios', { state: { message: 'Usuario actualizado.' } })
+        if (drawer) drawer.close('Usuario actualizado.')
+        else navigate('/usuarios', { state: { message: 'Usuario actualizado.' } })
       } else {
         const { username, full_name, email, password, role } = form
         await api.post('/users', { username: username.trim(), full_name: full_name.trim(), email: email.trim(), password, role })
-        navigate('/usuarios', { state: { message: 'Usuario registrado.' } })
+        if (drawer) drawer.close('Usuario registrado.')
+        else navigate('/usuarios', { state: { message: 'Usuario registrado.' } })
       }
     } catch (err) {
       setServerError(getErrorMessage(err))
@@ -80,8 +84,7 @@ export default function UserForm() {
 
   return (
     <>
-      <Link to="/usuarios" className="back">Volver a usuarios</Link>
-      <div className="page-header"><h1>{isEdit ? 'Editar usuario' : 'Registrar usuario'}</h1></div>
+      <FormHeader title={isEdit ? 'Editar usuario' : 'Registrar usuario'} back="/usuarios" backText="Volver a usuarios" />
 
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         {serverError && <ErrorMessage text={serverError} />}
@@ -132,7 +135,7 @@ export default function UserForm() {
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Registrar usuario'}
           </button>
-          <Link to="/usuarios" className="btn">Cancelar</Link>
+          <CancelButton to="/usuarios" />
         </div>
       </form>
     </>

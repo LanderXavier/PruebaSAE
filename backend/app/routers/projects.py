@@ -21,19 +21,19 @@ def list_projects(
     q: str | None = None,
     status_filter: schemas.ProjectStatus | None = None,
     db: Session = Depends(get_db),
-    _=Depends(get_current_user),
+    current: models.User = Depends(get_current_user),
 ):
     query = select(models.Project).order_by(models.Project.start_date.desc())
     if q:
         query = query.where(models.Project.name.ilike(f"%{q}%"))
     if status_filter:
         query = query.where(models.Project.status == status_filter)
-    return services.with_progress(db, db.scalars(query).all())
+    return services.with_progress(db, db.scalars(query).all(), current)
 
 
 @router.get("/{project_id}", response_model=schemas.ProjectOut)
-def get_project(project_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
-    return services.with_progress(db, [get_project_or_404(db, project_id)])[0]
+def get_project(project_id: int, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
+    return services.with_progress(db, [get_project_or_404(db, project_id)], current)[0]
 
 
 @router.post("", response_model=schemas.ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -49,7 +49,7 @@ def create_project(
     db.add(models.ProjectMember(project_id=project.id, user_id=current.id))
     db.commit()
     db.refresh(project)
-    return project
+    return services.with_progress(db, [project], current)[0]
 
 
 @router.put("/{project_id}", response_model=schemas.ProjectOut)
@@ -57,9 +57,10 @@ def update_project(
     project_id: int,
     data: schemas.ProjectUpdate,
     db: Session = Depends(get_db),
-    _=Depends(get_current_user),
+    current: models.User = Depends(get_current_user),
 ):
     project = get_project_or_404(db, project_id)
+    services.ensure_can_manage(db, project_id, current)
     changes = data.model_dump(exclude_unset=True, exclude_none=True)
 
     # Las fechas se validan juntas porque puede llegar solo una de las dos
@@ -75,12 +76,14 @@ def update_project(
 
     db.commit()
     db.refresh(project)
-    return services.with_progress(db, [project])[0]
+    return services.with_progress(db, [project], current)[0]
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_project(project_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
-    db.delete(get_project_or_404(db, project_id))
+def delete_project(project_id: int, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
+    project = get_project_or_404(db, project_id)
+    services.ensure_can_manage(db, project_id, current)
+    db.delete(project)
     db.commit()
 
 
@@ -97,8 +100,9 @@ def list_members(project_id: int, db: Session = Depends(get_db), _=Depends(get_c
 
 
 @router.post("/{project_id}/members", response_model=schemas.UserBrief, status_code=status.HTTP_201_CREATED)
-def add_member(project_id: int, data: schemas.MemberAdd, db: Session = Depends(get_db), _=Depends(get_current_user)):
+def add_member(project_id: int, data: schemas.MemberAdd, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
     get_project_or_404(db, project_id)
+    services.ensure_can_manage(db, project_id, current)
     user = db.get(models.User, data.user_id)
     if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado o inactivo")
@@ -110,7 +114,8 @@ def add_member(project_id: int, data: schemas.MemberAdd, db: Session = Depends(g
 
 
 @router.delete("/{project_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_member(project_id: int, user_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
+def remove_member(project_id: int, user_id: int, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
+    services.ensure_can_manage(db, project_id, current)
     member = db.get(models.ProjectMember, (project_id, user_id))
     if member is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="El usuario no es integrante del proyecto")

@@ -197,6 +197,28 @@ textarea { resize: vertical; }
 }
 .alert-error { color: var(--danger); background: var(--danger-bg); border-color: #e7b9b4; }
 .alert-success { color: var(--success); background: var(--success-bg); border-color: #b9d8c2; }
+.alert-info { color: var(--primary-dark); background: #eaf0f2; border-color: #c3d3d9; }
+
+/* Actualización rápida de una tarea desde el panel */
+/* Dos líneas fijas (avance arriba, estado y Guardar abajo) para que la fila no cambie de alto al editar */
+.col-quick { width: 320px; }
+.quick-update { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.4rem 0.6rem; max-width: 320px; }
+.quick-update select { min-height: 36px; padding: 0.3rem 0.6rem; }
+.quick-update output { min-width: 4ch; }
+.quick-update .btn[hidden] { display: inline-flex; visibility: hidden; }
+.quick-update .field-error { grid-column: 1 / -1; margin: 0; }
+/* Confirmación pequeña y centrada (finalizar una tarea al llegar al 100 %) */
+.confirm-dialog {
+  width: min(420px, calc(100vw - 2rem)); padding: 1.5rem; border: 0; border-radius: 10px;
+  background: var(--surface); color: var(--ink); box-shadow: 0 20px 50px -12px rgba(22, 32, 42, 0.35);
+}
+.confirm-dialog::backdrop { background: rgba(22, 32, 42, 0.42); }
+.confirm-dialog h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.confirm-dialog p { margin: 0 0 1.25rem; color: var(--muted); }
+.confirm-dialog p strong { color: var(--ink); }
+/* La barra deslizante no lleva el marco de los campos de texto */
+input[type='range'] { padding: 0; border: 0; background: none; min-height: 28px; cursor: pointer; }
+input[type='range']:disabled { background: none; cursor: not-allowed; }
 .muted { color: var(--muted); }
 
 /* Textos auxiliares */
@@ -212,11 +234,60 @@ textarea { resize: vertical; }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .btn-quiet:hover { color: var(--danger); background: var(--danger-bg); border-color: transparent; }
 
+/* Listado de proyectos */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 1.25rem; }
+.toolbar .segmented { margin: 0; }
+.search-field { position: relative; flex: 0 1 340px; }
+.search-field svg {
+  position: absolute; left: 0.8rem; top: 50%; width: 18px; height: 18px; transform: translateY(-50%);
+  fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; pointer-events: none;
+}
+.search-field input { padding-left: 2.4rem; }
+input::placeholder { color: #6b7570; }
+
+.sort {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0;
+  display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600;
+}
+.sort:hover { color: var(--ink); }
+.sort-arrow { display: inline-block; width: 0.8em; color: var(--accent); }
+th[aria-sort='ascending'], th[aria-sort='descending'] { color: var(--ink); }
+
+.row-link { cursor: pointer; }
+.table-projects td, .table-projects th { white-space: nowrap; }
+/* La columna del nombre se queda con el espacio libre y recorta el texto largo */
+.table-projects .cell-project { width: 40%; max-width: 0; }
+.cell-project .row-title { display: block; white-space: normal; text-wrap: balance; }
+.table-projects .col-progress { width: 190px; }
+.cell-progress { align-items: stretch; }
+.table-projects .col-num, .table-users .col-num { text-align: center; }
+.row-sub {
+  display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.15rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cell-stack { display: flex; flex-direction: column; gap: 0.15rem; white-space: nowrap; }
+.deadline { font-size: 0.82rem; }
+.deadline-muted { color: var(--muted); }
+.deadline-soon { color: var(--review); font-weight: 600; }
+.deadline-late { color: var(--danger); font-weight: 600; }
+
 /* Barra de avance */
 .progress { display: flex; align-items: center; gap: 0.6rem; min-width: 120px; }
 .progress-track { flex: 1; height: 8px; background: var(--track); border-radius: 999px; overflow: hidden; }
 .progress-fill { height: 100%; background: var(--primary); border-radius: inherit; transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
 .progress-value { font-size: 0.85rem; font-weight: 600; min-width: 2.75rem; text-align: right; }
+/* Color de la barra según el ritmo: a tiempo, en riesgo o retrasado (neutral queda en azul) */
+.health-ok .progress-fill { background: var(--success); }
+.health-risk .progress-fill { background: var(--accent); }
+.health-late .progress-fill { background: var(--danger); }
+.health-label { font-size: 0.82rem; font-weight: 600; }
+.health-label-risk { color: var(--review); }
+.health-label-late { color: var(--danger); }
+.health-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; margin: 1.25rem 0 0; padding-top: 0.9rem; border-top: 1px solid #ebe7dc; }
+.health-legend > span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.health-swatch-ok { background: var(--success); }
+.health-swatch-risk { background: var(--accent); }
+.health-swatch-late { background: var(--danger); }
 
 /* Detalle de proyecto */
 .project-summary { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 1.5rem 2.5rem; align-items: start; }
@@ -279,6 +350,36 @@ textarea { resize: vertical; }
 .legend .muted { font-weight: 400; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; }
 
+/* Panel lateral para formularios */
+.drawer {
+  position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; border: 0;
+  width: min(560px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh;
+  background: var(--paper); color: var(--ink);
+  box-shadow: -12px 0 32px -12px rgba(29, 39, 51, 0.28);
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.drawer[open] { transform: translateX(0); }
+@starting-style { .drawer[open] { transform: translateX(100%); } }
+.drawer::backdrop { background: rgba(22, 32, 42, 0.42); transition: background-color 0.32s; }
+@starting-style { .drawer[open]::backdrop { background: rgba(22, 32, 42, 0); } }
+.drawer-body { position: relative; min-height: 100%; padding: 1.75rem 2rem 2.5rem; }
+.drawer-header { padding-right: 3rem; margin-bottom: 1.5rem; }
+.drawer-header h2 { font-size: 1.4rem; margin: 0; }
+.drawer-header h2::after { content: ''; display: block; width: 44px; height: 3px; background: var(--accent); margin-top: 0.6rem; }
+.drawer-header .page-meta { margin-top: 0.6rem; }
+.drawer-close {
+  position: absolute; top: 1.25rem; right: 1.25rem; width: 44px; height: 44px;
+  display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--radius);
+  background: transparent; color: var(--muted);
+}
+.drawer-close:hover { background: #eeebe3; color: var(--ink); }
+.drawer-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.drawer .panel.form { border: 0; box-shadow: none; padding: 0; background: none; max-width: none; }
+.drawer .form-actions {
+  position: sticky; bottom: 0; margin: 1.5rem -2rem -2.5rem; padding: 1rem 2rem 1.25rem;
+  background: var(--paper); border-top: 1px solid var(--line);
+}
+
 /* Login */
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; }
 .login-card {
@@ -314,6 +415,8 @@ textarea { resize: vertical; }
   .container { padding: 1.5rem 1rem 3rem; }
   h1 { font-size: 1.5rem; }
   .field-row { grid-template-columns: 1fr; }
+  .drawer-body { padding: 1.25rem 1rem 2rem; }
+  .drawer .form-actions { margin: 1.5rem -1rem -2rem; padding: 1rem; }
   .project-summary, .dashboard-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; }
   .stat { border-left: 0; border-top: 1px solid #ebe7dc; }
@@ -321,7 +424,8 @@ textarea { resize: vertical; }
   .stat:nth-child(even) { border-left: 1px solid #ebe7dc; }
   .stat-wide { grid-column: 1 / -1; border-left: 0 !important; }
   .col-progress { width: auto; }
-  .table td .progress { flex: 0 1 180px; }
+  /* Solo la barra suelta en la celda; dentro de una columna (cell-stack) ese 180px se volvía alto */
+  .table td > .progress { flex: 0 1 180px; }
   .filters .field { max-width: none; }
 
   .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
@@ -334,5 +438,16 @@ textarea { resize: vertical; }
   .table td { border: 0; padding: 0.35rem 1rem; display: flex; justify-content: space-between; gap: 1rem; }
   .table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 0.85rem; }
   .table td.actions { justify-content: flex-end; gap: 0.4rem; }
+  /* El control de avance necesita todo el ancho de la tarjeta: etiqueta arriba */
+  .table td.cell-quick { flex-direction: column; gap: 0.4rem; }
+  .cell-quick .quick-update { max-width: none; }
+  .search-field { flex-basis: 100%; }
+  .table-projects .cell-project { max-width: none; width: 100%; }
+  .table-projects td.cell-project { display: block; }
+  .table-projects td { white-space: normal; }
+  .table-projects .col-num, .table-users .col-num { text-align: right; }
+  .table-projects td.cell-project::before { display: none; }
+  .cell-stack { align-items: flex-end; }
+  .table-projects .cell-progress { flex: 0 1 200px; text-align: right; }
   .table td.actions .btn + .btn { margin-left: 0; }
 }

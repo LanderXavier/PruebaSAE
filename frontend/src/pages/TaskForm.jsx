@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api, { TASK_STATUSES, formatDate, getErrorMessage } from '../api'
+import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const emptyForm = { title: '', description: '', assignee_id: '', status: 'Pendiente', progress: 0, due_date: '' }
@@ -21,6 +22,7 @@ export default function TaskForm() {
   const { id: projectId, taskId } = useParams()
   const isEdit = Boolean(taskId)
   const navigate = useNavigate()
+  const drawer = useDrawer()
   const [project, setProject] = useState(null)
   const [members, setMembers] = useState([])
   const [form, setForm] = useState(emptyForm)
@@ -75,7 +77,9 @@ export default function TaskForm() {
     try {
       if (isEdit) await api.put(`/tasks/${taskId}`, data)
       else await api.post(`/projects/${projectId}/tasks`, data)
-      navigate(backTo, { state: { message: isEdit ? 'Tarea actualizada.' : 'Tarea creada.' } })
+      const message = isEdit ? 'Tarea actualizada.' : 'Tarea creada.'
+      if (drawer) drawer.close(message)
+      else navigate(backTo, { state: { message } })
     } catch (err) {
       setServerError(getErrorMessage(err))
       setSaving(false)
@@ -87,13 +91,12 @@ export default function TaskForm() {
 
   return (
     <>
-      <Link to={backTo} className="back">Volver a {project.name}</Link>
-      <div className="page-header">
-        <div>
-          <h1>{isEdit ? 'Editar tarea' : 'Nueva tarea'}</h1>
-          {dates && <p className="page-meta num">Creada el {formatDate(dates.created_at)} · Última modificación el {formatDate(dates.updated_at)}</p>}
-        </div>
-      </div>
+      <FormHeader
+        title={isEdit ? 'Editar tarea' : 'Nueva tarea'}
+        meta={dates ? `Creada el ${formatDate(dates.created_at)} · Última modificación el ${formatDate(dates.updated_at)}` : `Proyecto: ${project.name}`}
+        back={backTo}
+        backText={`Volver a ${project.name}`}
+      />
 
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         {serverError && <ErrorMessage text={serverError} />}
@@ -145,7 +148,7 @@ export default function TaskForm() {
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear tarea'}
           </button>
-          <Link to={backTo} className="btn">Cancelar</Link>
+          <CancelButton to={backTo} />
         </div>
       </form>
     </>

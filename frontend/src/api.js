@@ -88,3 +88,39 @@ export function slug(text) {
 export function isOverdue(task) {
   return task.status !== 'Finalizada' && task.due_date && task.due_date < new Date().toISOString().slice(0, 10)
 }
+
+const DAY = 86400000
+
+function toLocalDate(iso) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+export const HEALTH_LABELS = { ok: 'A tiempo', risk: 'En riesgo', late: 'Retrasado' }
+
+// ¿El avance va al ritmo del tiempo transcurrido? Compara el % de avance con el % del plazo que ya pasó.
+// ok: igual o por delante · risk: hasta 15 puntos por detrás · late: más atrás o ya vencido · neutral: sin plazo que medir
+export function scheduleHealth(progress, start, end, finished) {
+  if (finished || !start || !end) return 'neutral'
+  if (progress >= 100) return 'ok'
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const from = toLocalDate(start)
+  const to = toLocalDate(end)
+  // Vencido y sin terminar siempre es retrasado, aunque haya empezado tarde
+  if (today > to) return 'late'
+  if (today < from) return 'neutral'
+  const elapsed = ((today - from) / DAY + 1) / ((to - from) / DAY + 1) * 100
+  const gap = elapsed - progress
+  if (gap <= 0) return 'ok'
+  return gap <= 15 ? 'risk' : 'late'
+}
+
+export function projectHealth(p) {
+  return scheduleHealth(p.progress, p.start_date, p.end_date, p.status === 'Finalizado')
+}
+
+// Las tareas se miden desde que se crearon hasta su fecha límite
+export function taskHealth(t) {
+  return scheduleHealth(t.progress, t.created_at, t.due_date, t.status === 'Finalizada')
+}

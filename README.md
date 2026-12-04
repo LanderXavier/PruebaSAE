@@ -19,14 +19,14 @@ Prueba técnica: FastAPI + React + PostgreSQL.
 | Swagger/OpenAPI | http://localhost:8000/docs |
 | Script SQL | `backend/sql/schema.sql` (users, projects, project_members, tasks, refresh_tokens) |
 | `.env.example` sin credenciales reales | `.env.example`, `backend/.env.example`, `frontend/.env.example` |
-| Pruebas de flujos y reglas | `backend/tests/test_api.py` (17 pruebas) |
+| Pruebas de flujos y reglas | `backend/tests/test_api.py` (21 pruebas) |
 | Capturas de pantalla | `docs/capturas/` (ver "Evidencias") |
 
 ### Guion para las pruebas funcionales
 
 1. **Crear un proyecto y agregar al menos dos integrantes:** Proyectos → Crear proyecto. Quien lo crea queda como integrante; en el detalle, "Agregar integrante" suma a otro usuario activo.
 2. **Crear tareas y asignarlas a responsables:** en el detalle del proyecto, Nueva tarea. El responsable se elige entre los integrantes y es obligatorio.
-3. **Cambiar estado y porcentaje de avance:** Editar en la fila de la tarea → Estado y Avance (%). Al pasar a "Finalizada" queda en 100 %. La pantalla muestra cuándo se creó y se modificó.
+3. **Cambiar estado y porcentaje de avance:** el responsable lo hace desde su Panel, en "Mis próximas entregas": mueve el avance o cambia el estado y pulsa Guardar. También desde el detalle del proyecto con Actualizar en la fila de la tarea. Al pasar a "Finalizada" queda en 100 %. La pantalla muestra cuándo se creó y se modificó.
 4. **Filtros en el listado de tareas:** en el detalle, buscar por título, filtrar por responsable y por estado (botones con el conteo de cada estado).
 5. **Intentar finalizar un proyecto con tareas sin completar:** Editar proyecto → Estado "Finalizado" → Guardar. La API responde 409 y la pantalla muestra "No se puede finalizar: el proyecto tiene N tarea(s) sin completar".
 
@@ -35,10 +35,10 @@ Prueba técnica: FastAPI + React + PostgreSQL.
 | | |
 |---|---|
 | ![Login](docs/capturas/01-login.jpg) Login | ![Panel](docs/capturas/02-panel.jpg) Panel con indicadores y gráficos |
-| ![Proyectos](docs/capturas/03-proyectos.jpg) Listado de proyectos con avance | ![Detalle](docs/capturas/04-detalle-proyecto-tareas.jpg) Detalle: tareas e integrantes |
+| ![Proyectos](docs/capturas/03-proyectos.jpg) Listado de proyectos: plazos, integrantes y avance con color por ritmo | ![Detalle](docs/capturas/04-detalle-proyecto-tareas.jpg) Detalle: tareas e integrantes |
 | ![Filtros](docs/capturas/05-filtros-tareas.jpg) Tareas filtradas por responsable y estado | ![Editar tarea](docs/capturas/06-editar-tarea.jpg) Editar tarea: estado, avance y fechas |
-| ![Regla 6](docs/capturas/07-regla6-no-finaliza.jpg) Regla 6: no se puede finalizar | ![Móvil](docs/capturas/08-movil-panel.jpg) Vista en móvil |
-| ![Swagger](docs/capturas/09-swagger.jpg) Swagger | |
+| ![Regla 6](docs/capturas/07-regla6-no-finaliza.jpg) Regla 6: no se puede finalizar | ![Móvil](docs/capturas/08-movil-panel.jpg) Vista en móvil (375 px): proyectos, actualización rápida del avance y confirmación al 100 % |
+| ![Swagger](docs/capturas/09-swagger.jpg) Swagger | ![Mi panel](docs/capturas/10-panel-usuario.jpg) Panel de un usuario normal |
 
 ## Arranque con Docker (recomendado)
 
@@ -245,8 +245,8 @@ docker-compose.yml   db + backend + frontend
 
 ## Roles
 
-- **admin**: registra usuarios y puede editar a cualquiera (incluido rol y estado).
-- **usuario**: consulta usuarios, edita solo su propia cuenta y gestiona proyectos, integrantes y tareas.
+- **admin**: registra usuarios y puede editar a cualquiera (incluido rol y estado). Es el único que ve, en el listado de usuarios, el estado de cada uno y su carga de trabajo (en cuántos proyectos está y cuántas tareas abiertas tiene).
+- **usuario**: consulta usuarios y edita solo su propia cuenta. Puede crear proyectos (queda como integrante) y modifica los proyectos de los que es integrante: datos, integrantes y tareas. Los demás proyectos los ve en modo consulta (la API responde `403` si intenta cambiarlos).
 
 ## Endpoints principales
 
@@ -256,7 +256,7 @@ docker-compose.yml   db + backend + frontend
 | POST | /api/auth/refresh | Entrega un token de acceso nuevo usando la cookie (y rota la cookie) |
 | POST | /api/auth/logout | Revoca el refresh token y borra la cookie |
 | GET | /api/auth/me | Usuario de la sesión |
-| GET | /api/users?q= | Listar y buscar usuarios |
+| GET | /api/users?q= | Listar y buscar usuarios (`project_count` y `open_task_count` solo para admin) |
 | GET | /api/users/{id} | Consultar un usuario |
 | POST | /api/users | Registrar usuario (solo admin) |
 | PUT | /api/users/{id} | Editar usuario |
@@ -273,7 +273,7 @@ docker-compose.yml   db + backend + frontend
 | GET | /api/tasks/{id} | Consultar tarea |
 | PUT | /api/tasks/{id} | Editar tarea (estado, avance, responsable…) |
 | DELETE | /api/tasks/{id} | Borrar tarea |
-| GET | /api/dashboard | Indicadores del panel y tareas abiertas del usuario |
+| GET | /api/dashboard | Indicadores del panel: generales para el admin, personales (sus proyectos y tareas) para los demás |
 
 ## Modelo de datos
 
@@ -330,6 +330,7 @@ added_at    TIMESTAMP               title        VARCHAR(150)
 | El responsable de una tarea debe ser integrante del proyecto | `services.validate_task` | 422 |
 | La fecha límite de una tarea está dentro de las fechas del proyecto | `services.validate_task` y el formulario | 422 |
 | Una tarea finalizada queda al 100 % | `services.normalize_progress` y el formulario | — |
+| Solo los integrantes del proyecto o un administrador lo modifican (datos, integrantes y tareas); el resto lo consulta en modo lectura y no ve los botones de edición | `services.ensure_can_manage`; la API envía `can_edit` en cada proyecto | 403 |
 | No se quita a un integrante con tareas abiertas | `services.check_member_can_leave` | 409 |
 | Quien crea un proyecto queda como su primer integrante | `create_project` | — |
 
@@ -429,11 +430,18 @@ En el frontend, `getErrorMessage` convierte cualquier respuesta de error de Fast
 
 - **Estilo:** institucional y sobrio, con algo de personalidad. Azul petróleo como color principal (serio, buen contraste) y ocre como único acento (pestaña activa, foco del teclado y una línea corta bajo cada título). Fondo color papel en lugar de blanco puro.
 - **Tipografía:** Public Sans, creada para interfaces de servicios públicos y muy legible en tablas y formularios. Se incluye en el proyecto (no depende de Google Fonts).
-- **Responsive:** en pantallas pequeñas las tablas se convierten en tarjetas con la etiqueta de cada dato, y el menú baja a una segunda fila.
+- **Responsive:** en pantallas pequeñas las tablas se convierten en tarjetas con la etiqueta de cada dato, y el menú baja a una segunda fila. Se probó en un teléfono emulado de 375 px (Chrome headless): login, panel, proyectos, detalle, usuarios, los tres formularios del panel lateral y el diálogo de finalizar, sin desbordes horizontales.
 - **Accesibilidad:** todos los campos tienen etiqueta visible, el foco del teclado se ve, los botones miden al menos 44 px de alto, los colores cumplen contraste WCAG AA y hay un enlace "Saltar al contenido".
 - **Confirmaciones:** después de crear o editar se muestra un mensaje ("Proyecto creado.", "Tarea actualizada.").
 - **Estados con color fijo:** cada estado de tarea tiene el mismo color en su etiqueta, en la barra del panel y en la leyenda (gris pendiente, azul en proceso, ocre en revisión, verde finalizada). Las tareas vencidas se marcan en rojo.
-- **Panel:** indicadores en una sola franja, avance de cada proyecto activo, tareas por estado y "Mis tareas pendientes" ordenadas por fecha límite. Los gráficos son barras hechas con CSS, sin librerías.
+- **Formularios en panel lateral:** crear y editar proyectos, tareas y usuarios se hace en un panel que se desliza desde la derecha, sin salir de la página. Se cierra con Cancelar, la X, Esc o un clic fuera; al guardar se recarga la lista de fondo con el mensaje de confirmación. Es un `<dialog>` nativo, así que el foco queda dentro del panel. Si se abre el enlace directo (por ejemplo `/proyectos/4/editar`), el formulario se muestra como página.
+- **Listado de proyectos:** cada fila muestra el periodo con el plazo ("Quedan 9 días", "Termina hoy" o "Atrasado 5 días" en rojo), cuántos integrantes tiene, y el avance con las tareas finalizadas del total debajo ("2/4 tareas finalizadas"). Se filtra por estado con conteos, se ordena por nombre, periodo o avance y toda la fila abre el proyecto. Los finalizados quedan al final.
+- **Color de las barras de avance (ritmo frente al plazo):** se compara el % de avance con el % del plazo que ya pasó. Verde = a tiempo (igual o por delante), ámbar = en riesgo (hasta 15 puntos por detrás), rojo = retrasado (más atrás, o vencido sin terminar). Azul = sin plazo que medir (no empezó, finalizado o tarea sin fecha límite). El estado también aparece en texto ("En riesgo", "Retrasado") para no depender solo del color.
+- **Panel por rol:** el admin ve el panel general de todo el sistema; cada usuario ve "Mi panel" con sus proyectos, sus tareas por estado, su avance y sus próximas entregas.
+- **Panel:** indicadores en una sola franja, avance de cada proyecto activo, tareas por estado y "Mis próximas entregas" ordenadas por fecha límite. Los gráficos son barras hechas con CSS, sin librerías.
+- **Actualización rápida del avance:** en "Mis próximas entregas" cada tarea tiene una barra deslizante de avance y el selector de estado; el botón Guardar aparece solo cuando hay cambios y la fila no cambia de tamaño. Al llevar la barra al 100 % se abre un diálogo centrado que pregunta si se desea dar la tarea por finalizada ("Sí, finalizar" o "Todavía no").
+- **Sincronización entre equipos:** el panel, el listado de proyectos y el detalle vuelven a pedir los datos al regresar a la pestaña y cada 30 segundos mientras está visible (`useAutoRefresh`). Así un cambio hecho desde otro equipo aparece sin recargar. No se actualiza mientras hay un panel o diálogo abierto o un campo con el foco, para no pisar lo que se está editando.
+- **Permisos en pantalla:** quien no es integrante del proyecto ni admin lo ve en modo consulta, con un aviso, y sin los botones de editar, borrar, crear tareas ni gestionar integrantes.
 
 ## Pruebas incluidas
 
@@ -455,4 +463,7 @@ En el frontend, `getErrorMessage` convierte cualquier respuesta de error de Fast
 | `test_task_rules` | Responsable fuera del proyecto y fecha fuera de rango (422), sin responsable (422), avance del proyecto, finalizada = 100 %, fechas de creación y modificación |
 | `test_task_filters` | Filtros del listado de tareas por estado, responsable y título |
 | `test_cannot_finish_project_with_open_tasks` | Regla 6 con cada estado abierto; un proyecto finalizado no acepta tareas abiertas |
+| `test_project_list_counts` | El listado de proyectos trae integrantes, tareas abiertas y avance |
+| `test_only_admin_sees_user_workload` | El admin recibe proyectos y tareas abiertas de cada usuario; un usuario normal no |
+| `test_dashboard_is_personal_for_normal_users` | Un usuario normal ve solo sus proyectos y tareas en el panel; el admin ve todo |
 | `test_dashboard` | Conteos, avance general, avance por proyecto y "mis tareas" |

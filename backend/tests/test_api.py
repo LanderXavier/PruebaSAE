@@ -240,3 +240,91 @@ def test_dashboard(client, admin_headers):
     assert data["active_projects"][0]["progress"] == 75
     assert [t["title"] for t in data["my_tasks"]] == ["Mia"]
     assert data["my_tasks"][0]["project"]["name"] == "Portal"
+
+
+def test_project_list_counts(client, admin_headers):
+    pid = make_project(client, admin_headers)["id"]
+    me = my_id(client, admin_headers)
+    luis = make_user(client, admin_headers, "luis")
+    client.post(f"/api/projects/{pid}/members", json={"user_id": luis["id"]}, headers=admin_headers)
+    client.post(f"/api/projects/{pid}/tasks", json={"title": "Abierta", "assignee_id": me}, headers=admin_headers)
+    client.post(f"/api/projects/{pid}/tasks", json={"title": "Cerrada", "assignee_id": me, "status": "Finalizada"}, headers=admin_headers)
+
+    project = client.get("/api/projects", headers=admin_headers).json()[0]
+    assert project["member_count"] == 2
+    assert project["task_count"] == 2
+    assert project["open_task_count"] == 1
+    assert project["progress"] == 50
+
+
+def test_only_admin_sees_user_workload(client, admin_headers):
+    pid = make_project(client, admin_headers)["id"]
+    me = my_id(client, admin_headers)
+    client.post(f"/api/projects/{pid}/tasks", json={"title": "Abierta", "assignee_id": me}, headers=admin_headers)
+    make_user(client, admin_headers, "rosa")
+
+    admin_view = {u["username"]: u for u in client.get("/api/users", headers=admin_headers).json()}
+    assert admin_view["admin"]["project_count"] == 1
+    assert admin_view["admin"]["open_task_count"] == 1
+    assert admin_view["rosa"]["project_count"] == 0
+
+    token = client.post("/api/auth/login", data={"username": "rosa", "password": "secreta123"}).json()["access_token"]
+    user_view = client.get("/api/users", headers={"Authorization": f"Bearer {token}"}).json()
+    assert all(u["project_count"] is None and u["open_task_count"] is None for u in user_view)
+
+
+def test_dashboard_is_personal_for_normal_users(client, admin_headers):
+    mine = make_project(client, admin_headers, name="Con Rosa")["id"]
+    make_project(client, admin_headers, name="Sin Rosa")
+    rosa = make_user(client, admin_headers, "rosa")
+    me = my_id(client, admin_headers)
+    client.post(f"/api/projects/{mine}/members", json={"user_id": rosa["id"]}, headers=admin_headers)
+    client.post(f"/api/projects/{mine}/tasks", json={"title": "De Rosa", "assignee_id": rosa["id"], "progress": 20}, headers=admin_headers)
+    client.post(f"/api/projects/{mine}/tasks", json={"title": "Del admin", "assignee_id": me, "progress": 80}, headers=admin_headers)
+
+    token = client.post("/api/auth/login", data={"username": "rosa", "password": "secreta123"}).json()["access_token"]
+    data = client.get("/api/dashboard", headers={"Authorization": f"Bearer {token}"}).json()
+    assert data["scope"] == "personal"
+    assert data["projects_by_status"]["Activo"] == 1
+    assert [p["name"] for p in data["active_projects"]] == ["Con Rosa"]
+    assert sum(data["tasks_by_status"].values()) == 1
+    assert data["overall_progress"] == 20
+
+    admin = client.get("/api/dashboard", headers=admin_headers).json()
+    assert admin["scope"] == "general"
+    assert admin["projects_by_status"]["Activo"] == 2
+
+
+def test_only_members_or_admin_can_modify_a_project(client, admin_headers):
+    project = make_project(client, admin_headers)
+    pid = project["id"]
+    rosa, luis = make_user(client, admin_headers, "rosa"), make_user(client, admin_headers, "luis")
+    client.post(f"/api/projects/{pid}/members", json={"user_id": rosa["id"]}, headers=admin_headers)
+    task = client.post(f"/api/projects/{pid}/tasks", json={"title": "De Rosa", "assignee_id": rosa["id"]}, headers=admin_headers).json()
+
+    def headers_of(username):
+        token = client.post("/api/auth/login", data={"username": username, "password": "secreta123"}).json()["access_token"]
+        return {"Authorization": f"Bearer {token}"}
+    as_rosa, as_luis = headers_of("rosa"), headers_of("luis")
+
+    # Luis no es integrante: puede consultar, pero no modificar nada
+    assert client.get(f"/api/projects/{pid}", headers=as_luis).json()["can_edit"] is False
+    assert client.get(f"/api/projects/{pid}/tasks", headers=as_luis).status_code == 200
+    assert client.put(f"/api/tasks/{task['id']}", json={"progress": 50}, headers=as_luis).status_code == 403
+    assert client.delete(f"/api/tasks/{task['id']}", headers=as_luis).status_code == 403
+    assert client.post(f"/api/projects/{pid}/tasks", json={"title": "Otra", "assignee_id": rosa["id"]}, headers=as_luis).status_code == 403
+    assert client.put(f"/api/projects/{pid}", json={"name": "Hackeado"}, headers=as_luis).status_code == 403
+    assert client.post(f"/api/projects/{pid}/members", json={"user_id": luis["id"]}, headers=as_luis).status_code == 403
+    assert client.delete(f"/api/projects/{pid}", headers=as_luis).status_code == 403
+
+    # Rosa es integrante: actualiza el avance de su tarea
+    assert client.get(f"/api/projects/{pid}", headers=as_rosa).json()["can_edit"] is True
+    res = client.put(f"/api/tasks/{task['id']}", json={"progress": 50, "status": "En proceso"}, headers=as_rosa)
+    assert res.status_code == 200 and res.json()["progress"] == 50
+    assert client.get(f"/api/projects/{pid}", headers=admin_headers).json()["can_edit"] is True
+
+
+
+def test_project_requires_end_date(client, admin_headers):
+    data = {"name": "Sin fin", "description": "d", "start_date": "2026-01-01"}
+    assert client.post("/api/projects", json=data, headers=admin_headers).status_code == 422

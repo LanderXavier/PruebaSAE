@@ -21,6 +21,15 @@ def is_member(db: Session, project_id: int, user_id: int) -> bool:
     return db.get(models.ProjectMember, (project_id, user_id)) is not None
 
 
+def ensure_can_manage(db: Session, project_id: int, user: models.User):
+    """Solo el admin o los integrantes de un proyecto lo modifican (datos, integrantes y tareas); el resto solo consulta."""
+    if user.role != "admin" and not is_member(db, project_id, user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo los integrantes del proyecto o un administrador pueden modificarlo",
+        )
+
+
 def open_task_count(db: Session, project_id: int, user_id: int | None = None) -> int:
     query = select(func.count()).select_from(models.Task).where(
         models.Task.project_id == project_id, models.Task.status.in_(OPEN_TASK_STATUSES)
@@ -60,15 +69,36 @@ def normalize_progress(task: models.Task):
 
 
 def progress_by_project(db: Session, project_ids: list[int] | None = None) -> dict[int, dict]:
-    """Avance (promedio del avance de sus tareas) y cantidad de tareas por proyecto."""
+    """Avance (promedio del avance de sus tareas), total de tareas y tareas abiertas por proyecto."""
+    is_open = models.Task.status.in_(OPEN_TASK_STATUSES)
     query = select(
-        models.Task.project_id, func.avg(models.Task.progress), func.count()
+        models.Task.project_id,
+        func.avg(models.Task.progress),
+        func.count(),
+        func.count().filter(is_open),
     ).group_by(models.Task.project_id)
     if project_ids is not None:
         query = query.where(models.Task.project_id.in_(project_ids))
-    return {pid: {"progress": round(avg or 0), "task_count": count} for pid, avg, count in db.execute(query)}
+    return {
+        pid: {"progress": round(avg or 0), "task_count": count, "open_task_count": open_count}
+        for pid, avg, count, open_count in db.execute(query)
+    }
 
 
-def with_progress(db: Session, projects: list[models.Project]) -> list[schemas.ProjectOut]:
-    stats = progress_by_project(db, [p.id for p in projects])
-    return [schemas.ProjectOut.model_validate(p).model_copy(update=stats.get(p.id, {})) for p in projects]
+def with_progress(db: Session, projects: list[models.Project], user: models.User) -> list[schemas.ProjectOut]:
+    ids = [p.id for p in projects]
+    mine = set(db.scalars(select(models.ProjectMember.project_id).where(models.ProjectMember.user_id == user.id)))
+    stats = progress_by_project(db, ids)
+    members = dict(db.execute(
+        select(models.ProjectMember.project_id, func.count())
+        .where(models.ProjectMember.project_id.in_(ids))
+        .group_by(models.ProjectMember.project_id)
+    ).all())
+    return [
+        schemas.ProjectOut.model_validate(p).model_copy(update={
+            **stats.get(p.id, {}),
+            "member_count": members.get(p.id, 0),
+            "can_edit": user.role == "admin" or p.id in mine,
+        })
+        for p in projects
+    ]

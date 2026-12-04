@@ -40,8 +40,9 @@ def list_tasks(
 
 
 @router.post("/projects/{project_id}/tasks", response_model=schemas.TaskOut, status_code=status.HTTP_201_CREATED)
-def create_task(project_id: int, data: schemas.TaskCreate, db: Session = Depends(get_db), _=Depends(get_current_user)):
+def create_task(project_id: int, data: schemas.TaskCreate, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
     project = get_project_or_404(db, project_id)
+    services.ensure_can_manage(db, project_id, current)
     services.validate_task(db, project, data.status, data.assignee_id, data.due_date)
     task = models.Task(**data.model_dump(), project_id=project_id)
     services.normalize_progress(task)
@@ -57,8 +58,9 @@ def get_task(task_id: int, db: Session = Depends(get_db), _=Depends(get_current_
 
 
 @router.put("/tasks/{task_id}", response_model=schemas.TaskOut)
-def update_task(task_id: int, data: schemas.TaskUpdate, db: Session = Depends(get_db), _=Depends(get_current_user)):
+def update_task(task_id: int, data: schemas.TaskUpdate, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
     task = get_task_or_404(db, task_id)
+    services.ensure_can_manage(db, task.project_id, current)
     changes = data.model_dump(exclude_unset=True)
     # Solo la fecha límite se puede vaciar enviando null; el responsable es obligatorio
     changes = {k: v for k, v in changes.items() if v is not None or k == "due_date"}
@@ -81,6 +83,8 @@ def update_task(task_id: int, data: schemas.TaskUpdate, db: Session = Depends(ge
 
 
 @router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_task(task_id: int, db: Session = Depends(get_db), _=Depends(get_current_user)):
-    db.delete(get_task_or_404(db, task_id))
+def delete_task(task_id: int, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
+    task = get_task_or_404(db, task_id)
+    services.ensure_can_manage(db, task.project_id, current)
+    db.delete(task)
     db.commit()

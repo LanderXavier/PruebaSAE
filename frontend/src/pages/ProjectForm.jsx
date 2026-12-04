@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import api, { getErrorMessage } from '../api'
+import { CancelButton, FormHeader, useDrawer } from '../components/Drawer.jsx'
 import { ErrorMessage, Loading } from '../components/Status.jsx'
 
 const emptyForm = { name: '', description: '', start_date: '', end_date: '', status: 'Activo' }
@@ -21,6 +22,7 @@ export default function ProjectForm() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
+  const drawer = useDrawer()
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
@@ -54,11 +56,14 @@ export default function ProjectForm() {
       const data = { ...form, name: form.name.trim(), description: form.description.trim() }
       if (isEdit) {
         await api.put(`/projects/${id}`, data)
-        navigate(`/proyectos/${id}`, { state: { message: 'Proyecto actualizado.' } })
+        if (drawer) drawer.close('Proyecto actualizado.')
+        else navigate(`/proyectos/${id}`, { state: { message: 'Proyecto actualizado.' } })
       } else {
         delete data.status
         const res = await api.post('/projects', data)
-        navigate(`/proyectos/${res.data.id}`, { state: { message: 'Proyecto creado.' } })
+        // Un proyecto nuevo se abre en su detalle para agregarle integrantes y tareas
+        if (drawer) drawer.close('Proyecto creado.', `/proyectos/${res.data.id}`)
+        else navigate(`/proyectos/${res.data.id}`, { state: { message: 'Proyecto creado.' } })
       }
     } catch (err) {
       setServerError(getErrorMessage(err))
@@ -70,8 +75,7 @@ export default function ProjectForm() {
 
   return (
     <>
-      <Link to={isEdit ? `/proyectos/${id}` : '/proyectos'} className="back">Volver</Link>
-      <div className="page-header"><h1>{isEdit ? 'Editar proyecto' : 'Nuevo proyecto'}</h1></div>
+      <FormHeader title={isEdit ? 'Editar proyecto' : 'Nuevo proyecto'} back={isEdit ? `/proyectos/${id}` : '/proyectos'} />
 
       <form className="panel form" onSubmit={handleSubmit} noValidate>
         {serverError && <ErrorMessage text={serverError} />}
@@ -96,7 +100,7 @@ export default function ProjectForm() {
           </div>
           <div className="field">
             <label htmlFor="end_date">Fecha de finalización</label>
-            <input id="end_date" name="end_date" type="date" value={form.end_date} onChange={handleChange} aria-invalid={Boolean(errors.end_date)} aria-describedby="end-error" />
+            <input id="end_date" name="end_date" type="date" min={form.start_date || undefined} value={form.end_date} onChange={handleChange} aria-invalid={Boolean(errors.end_date)} aria-describedby="end-error" />
             {errors.end_date && <p id="end-error" className="field-error">{errors.end_date}</p>}
           </div>
         </div>
@@ -115,7 +119,7 @@ export default function ProjectForm() {
           <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear proyecto'}
           </button>
-          <Link to={isEdit ? `/proyectos/${id}` : '/proyectos'} className="btn">Cancelar</Link>
+          <CancelButton to={isEdit ? `/proyectos/${id}` : '/proyectos'} />
         </div>
       </form>
     </>

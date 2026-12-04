@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import models, schemas, services
 from app.auth import get_current_user, hash_password, require_admin, revoke_all_refresh_tokens
 from app.database import get_db
 
@@ -18,12 +18,28 @@ def check_unique(db: Session, username: str | None, email: str | None, exclude_i
 
 
 @router.get("", response_model=list[schemas.UserOut])
-def list_users(q: str | None = None, db: Session = Depends(get_db), _=Depends(get_current_user)):
+def list_users(q: str | None = None, db: Session = Depends(get_db), current: models.User = Depends(get_current_user)):
     query = select(models.User).order_by(models.User.full_name)
     if q:
         term = f"%{q}%"
         query = query.where(or_(models.User.full_name.ilike(term), models.User.username.ilike(term), models.User.email.ilike(term)))
-    return db.scalars(query).all()
+    users = db.scalars(query).all()
+    if current.role != "admin":
+        return users
+
+    # Solo el administrador ve en cuántos proyectos está cada uno y cuántas tareas abiertas tiene
+    projects = dict(db.execute(
+        select(models.ProjectMember.user_id, func.count()).group_by(models.ProjectMember.user_id)
+    ).all())
+    tasks = dict(db.execute(
+        select(models.Task.assignee_id, func.count())
+        .where(models.Task.status.in_(services.OPEN_TASK_STATUSES))
+        .group_by(models.Task.assignee_id)
+    ).all())
+    return [
+        schemas.UserOut.model_validate(u).model_copy(update={"project_count": projects.get(u.id, 0), "open_task_count": tasks.get(u.id, 0)})
+        for u in users
+    ]
 
 
 @router.get("/{user_id}", response_model=schemas.UserOut)
