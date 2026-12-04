@@ -133,3 +133,110 @@ def test_deactivated_user_loses_session(client, admin_headers):
 
     use_cookie(client, ana_cookie)
     assert client.post("/api/auth/refresh").status_code == 401
+
+
+def make_project(client, headers, **extra):
+    data = {"name": "Portal", "description": "d", "start_date": "2026-01-01", "end_date": "2026-12-31", **extra}
+    return client.post("/api/projects", json=data, headers=headers).json()
+
+
+def make_user(client, headers, username):
+    data = {"username": username, "full_name": username.title() + " Prueba", "email": f"{username}@example.com", "password": "secreta123"}
+    return client.post("/api/users", json=data, headers=headers).json()
+
+
+def test_members(client, admin_headers):
+    project = make_project(client, admin_headers)
+    pid = project["id"]
+    # El creador queda como integrante
+    members = client.get(f"/api/projects/{pid}/members", headers=admin_headers).json()
+    assert [m["username"] for m in members] == ["admin"]
+
+    luis = make_user(client, admin_headers, "luis")
+    assert client.post(f"/api/projects/{pid}/members", json={"user_id": luis["id"]}, headers=admin_headers).status_code == 201
+    assert client.post(f"/api/projects/{pid}/members", json={"user_id": luis["id"]}, headers=admin_headers).status_code == 409
+
+    # No se quita a alguien con tareas sin completar
+    client.post(f"/api/projects/{pid}/tasks", json={"title": "Maquetar", "assignee_id": luis["id"]}, headers=admin_headers)
+    assert client.delete(f"/api/projects/{pid}/members/{luis['id']}", headers=admin_headers).status_code == 409
+
+
+def my_id(client, headers):
+    return client.get("/api/auth/me", headers=headers).json()["id"]
+
+
+def test_task_rules(client, admin_headers):
+    pid = make_project(client, admin_headers)["id"]
+    outsider = make_user(client, admin_headers, "eva")
+    me = my_id(client, admin_headers)
+
+    # Toda tarea necesita responsable (regla 3)
+    assert client.post(f"/api/projects/{pid}/tasks", json={"title": "Diseño"}, headers=admin_headers).status_code == 422
+
+    # El responsable debe ser integrante y la fecha limite estar dentro del proyecto
+    res = client.post(f"/api/projects/{pid}/tasks", json={"title": "Diseño", "assignee_id": outsider["id"]}, headers=admin_headers)
+    assert res.status_code == 422
+    res = client.post(f"/api/projects/{pid}/tasks", json={"title": "Diseño", "assignee_id": me, "due_date": "2027-02-01"}, headers=admin_headers)
+    assert res.status_code == 422
+
+    res = client.post(f"/api/projects/{pid}/tasks", json={"title": "Diseño", "assignee_id": me, "progress": 40}, headers=admin_headers)
+    assert res.status_code == 201
+    task_id = res.json()["id"]
+    assert client.get(f"/api/projects/{pid}", headers=admin_headers).json()["progress"] == 40
+
+    # Completar la deja al 100 %
+    res = client.put(f"/api/tasks/{task_id}", json={"status": "Finalizada"}, headers=admin_headers)
+    assert res.json()["progress"] == 100
+    # Se registran las fechas de creación y modificación (regla 7)
+    assert res.json()["created_at"] and res.json()["updated_at"]
+    # No se puede dejar sin responsable
+    assert client.put(f"/api/tasks/{task_id}", json={"assignee_id": None}, headers=admin_headers).json()["assignee"]["id"] == me
+
+
+def test_task_filters(client, admin_headers):
+    pid = make_project(client, admin_headers)["id"]
+    me = my_id(client, admin_headers)
+    luis = make_user(client, admin_headers, "luis")
+    client.post(f"/api/projects/{pid}/members", json={"user_id": luis["id"]}, headers=admin_headers)
+    for title, who, state in (("Diseño", me, "Pendiente"), ("Desarrollo", luis["id"], "En proceso"), ("Despliegue", luis["id"], "Pendiente")):
+        client.post(f"/api/projects/{pid}/tasks", json={"title": title, "assignee_id": who, "status": state}, headers=admin_headers)
+
+    def titles(**params):
+        return [t["title"] for t in client.get(f"/api/projects/{pid}/tasks", params=params, headers=admin_headers).json()]
+
+    assert titles(status_filter="Pendiente") == ["Diseño", "Despliegue"]
+    assert titles(assignee_id=luis["id"]) == ["Desarrollo", "Despliegue"]
+    assert titles(q="desp") == ["Despliegue"]
+
+
+def test_cannot_finish_project_with_open_tasks(client, admin_headers):
+    pid = make_project(client, admin_headers)["id"]
+    me = my_id(client, admin_headers)
+    task_id = client.post(f"/api/projects/{pid}/tasks", json={"title": "Pruebas", "assignee_id": me}, headers=admin_headers).json()["id"]
+
+    for open_status in ("Pendiente", "En proceso", "En revisión"):
+        client.put(f"/api/tasks/{task_id}", json={"status": open_status}, headers=admin_headers)
+        res = client.put(f"/api/projects/{pid}", json={"status": "Finalizado"}, headers=admin_headers)
+        assert res.status_code == 409
+
+    client.put(f"/api/tasks/{task_id}", json={"status": "Finalizada"}, headers=admin_headers)
+    assert client.put(f"/api/projects/{pid}", json={"status": "Finalizado"}, headers=admin_headers).status_code == 200
+
+    # Ya finalizado no admite tareas abiertas
+    assert client.post(f"/api/projects/{pid}/tasks", json={"title": "Otra", "assignee_id": me}, headers=admin_headers).status_code == 409
+    assert client.put(f"/api/tasks/{task_id}", json={"status": "En proceso"}, headers=admin_headers).status_code == 409
+
+
+def test_dashboard(client, admin_headers):
+    pid = make_project(client, admin_headers)["id"]
+    me = client.get("/api/auth/me", headers=admin_headers).json()
+    client.post(f"/api/projects/{pid}/tasks", json={"title": "Mia", "assignee_id": me["id"], "progress": 50}, headers=admin_headers)
+    client.post(f"/api/projects/{pid}/tasks", json={"title": "Hecha", "assignee_id": me["id"], "status": "Finalizada"}, headers=admin_headers)
+
+    data = client.get("/api/dashboard", headers=admin_headers).json()
+    assert data["projects_by_status"] == {"Activo": 1, "Finalizado": 0}
+    assert data["tasks_by_status"]["Finalizada"] == 1
+    assert data["overall_progress"] == 75
+    assert data["active_projects"][0]["progress"] == 75
+    assert [t["title"] for t in data["my_tasks"]] == ["Mia"]
+    assert data["my_tasks"][0]["project"]["name"] == "Portal"

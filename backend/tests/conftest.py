@@ -5,6 +5,7 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_SECRET"] = "clave-solo-para-tests-no-usar-en-produccion"
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "admin12345"
+os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 
 import pytest
 from fastapi.testclient import TestClient
